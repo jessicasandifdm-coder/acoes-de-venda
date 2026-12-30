@@ -194,6 +194,17 @@ async function supaSelect(table, accessToken, userId) {
   return data;
 }
 
+// Pergunta ao banco se esta conta tem acesso (assinatura em dia ou compra vitalícia)
+async function supaMeuAcesso(accessToken) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/rpc/meu_acesso_gerador`, { method: "POST", headers: supaHeaders(accessToken), body: "{}" });
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || "Erro ao conferir o acesso.");
+  return data;
+}
+
+const CHECKOUT_ANUAL = "https://pay.kiwify.com.br/htpRSYB";
+const CHECKOUT_MENSAL = "https://pay.kiwify.com.br/D0qaaxd";
+
 async function supaDelete(table, accessToken, id) {
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${table}?id=eq.${id}`, { method: "DELETE", headers: supaHeaders(accessToken) });
   if (!res.ok) { const data = await res.json().catch(() => ({})); throw new Error(data.message || "Erro ao excluir."); }
@@ -231,7 +242,7 @@ async function supaUpdateWhere(table, accessToken, filters, patch) {
 // --- Configuração da Sessão Estratégica (ajustar aqui quando precisar) ---
 const INDICE_MINIMO_QUALIFICACAO = 40; // índice mínimo pra desbloquear o convite
 const SESSAO_WHATSAPP_NUMERO = "5551997411360";
-const SESSAO_WHATSAPP_MENSAGEM = "Olá! Fiz o diagnóstico no Gerador de Caixa e quero agendar minha Sessão Estratégica.";
+const SESSAO_WHATSAPP_MENSAGEM = "Olá! Fiz o diagnóstico no Gerador de Vendas e quero agendar minha Sessão Estratégica.";
 
 const DIAG_PERGUNTAS = [
   {
@@ -3275,6 +3286,39 @@ function DetailScreen({ action, isFav, onToggleFav, onBack, resultadosAcao, onVe
   );
 }
 
+function AcessoPausadoScreen({ email, motivo, verificando, onVerificar, onSair }) {
+  const texto = {
+    pausada: ["Sua assinatura está pausada", "O pagamento não foi confirmado ou a assinatura terminou. Assine de novo para voltar. Seu histórico continua guardado."],
+    sem_compra: ["Não encontramos a sua compra", "Entre com o mesmo e-mail que você usou para comprar. Se ainda não assinou, escolha um plano."],
+    erro: ["Não deu para conferir o seu acesso", "Pode ser a internet. Espere um instante e tente de novo."],
+  }[motivo] || ["Acesso indisponível", "Tente de novo em instantes."];
+  const comEmail = (url) => `${url}?email=${encodeURIComponent(email || "")}`;
+  const ajuda = `https://wa.me/${SESSAO_WHATSAPP_NUMERO}?text=${encodeURIComponent("Olá! Preciso de suporte com o meu acesso ao Gerador de Vendas.")}`;
+  return (
+    <div className="auth-wrap">
+      <div className="auth-backdrop" aria-hidden="true" />
+      <div className="auth-card">
+        <div className="auth-mark"><Wallet size={20} /></div>
+        <span className="auth-eyebrow">Gerador de Vendas</span>
+        <h1 className="auth-title">{texto[0]}</h1>
+        <p className="auth-sub">{texto[1]}</p>
+        <p className="auth-sub" style={{ marginTop: -8, overflowWrap: "anywhere" }}>Você entrou com <strong>{email}</strong></p>
+        {motivo !== "erro" && (
+          <>
+            <a className="btn-primary" style={{ display: "block", textAlign: "center", textDecoration: "none", boxSizing: "border-box" }} href={comEmail(CHECKOUT_ANUAL)}>Assinar o anual, R$ 197</a>
+            <a className="btn-primary" style={{ display: "block", textAlign: "center", textDecoration: "none", boxSizing: "border-box", marginTop: 10, background: "transparent", color: "var(--wine)", border: "1px solid var(--wine)" }} href={comEmail(CHECKOUT_MENSAL)}>Assinar o mensal, R$ 29,90</a>
+          </>
+        )}
+        <button type="button" className="auth-link-esqueci" style={{ display: "block", width: "100%", textAlign: "center", margin: "18px 0 0" }} onClick={onVerificar} disabled={verificando}>
+          {verificando ? "Conferindo…" : motivo === "erro" ? "Tentar de novo" : "Já paguei, conferir de novo"}
+        </button>
+        <a className="auth-link-esqueci" style={{ display: "block", textAlign: "center", marginTop: 12 }} href={ajuda} target="_blank" rel="noopener noreferrer">Falar com o suporte</a>
+        <button type="button" className="auth-link-esqueci" style={{ display: "block", width: "100%", textAlign: "center", margin: "12px 0 0" }} onClick={onSair}>Entrar com outro e-mail</button>
+      </div>
+    </div>
+  );
+}
+
 function LoginScreen({ onAuthed }) {
   const [modo, setModo] = useState("entrar");
   const [recuperando, setRecuperando] = useState(false);
@@ -3321,7 +3365,7 @@ function LoginScreen({ onAuthed }) {
         <div className="auth-backdrop" aria-hidden="true" />
         <div className="auth-card">
           <div className="auth-mark"><Wallet size={20} /></div>
-          <span className="auth-eyebrow">Gerador de Caixa</span>
+          <span className="auth-eyebrow">Gerador de Vendas</span>
           <h1 className="auth-title">Recuperar senha</h1>
           <p className="auth-sub">Digite o e-mail da sua conta. Vamos te mandar um link pra você criar uma senha nova.</p>
 
@@ -3349,7 +3393,7 @@ function LoginScreen({ onAuthed }) {
       <div className="auth-backdrop" aria-hidden="true" />
       <div className="auth-card">
         <div className="auth-mark"><Wallet size={20} /></div>
-        <span className="auth-eyebrow">Gerador de Caixa</span>
+        <span className="auth-eyebrow">Gerador de Vendas</span>
 
         <div className="auth-toggle" role="tablist" aria-label="Entrar ou criar conta">
           <button
@@ -3369,7 +3413,7 @@ function LoginScreen({ onAuthed }) {
         </div>
 
         <h1 className="auth-title">{modo === "criar" ? "Crie sua conta" : "Acesso da lojista"}</h1>
-        <p className="auth-sub">{modo === "criar" ? "Crie sua conta pra começar a usar o banco de ações." : "Entre para acessar o banco de ações e organizar sua rotina comercial."}</p>
+        <p className="auth-sub">{modo === "criar" ? "Use o mesmo e-mail da sua compra para o acesso ser liberado." : "Entre para acessar o banco de ações e organizar sua rotina comercial."}</p>
 
         <label className="auth-label">E-mail</label>
         <div className="auth-input">
@@ -3427,7 +3471,7 @@ function DefinirNovaSenhaScreen({ accessToken, onDefinida }) {
       <div className="auth-backdrop" aria-hidden="true" />
       <div className="auth-card">
         <div className="auth-mark"><Wallet size={20} /></div>
-        <span className="auth-eyebrow">Gerador de Caixa</span>
+        <span className="auth-eyebrow">Gerador de Vendas</span>
         <h1 className="auth-title">Defina sua nova senha</h1>
         <p className="auth-sub">Escolha uma senha nova pra sua conta.</p>
 
@@ -3710,8 +3754,10 @@ const AULAS = [
 ];
 
 export default function App() {
-  const [stage, setStage] = useState("login"); // login | diagnostico | app
+  const [stage, setStage] = useState("login"); // login | bloqueado | perfil | diagnostico | app
   const [session, setSession] = useState(null); // { accessToken, userId, email }
+  const [motivoBloqueio, setMotivoBloqueio] = useState(null);
+  const [verificandoAcesso, setVerificandoAcesso] = useState(false);
   const [recoveryToken, setRecoveryToken] = useState(() => {
     if (typeof window === "undefined") return null;
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ""));
@@ -4894,6 +4940,15 @@ export default function App() {
   const handleAuthed = (s) => {
     setSession(s);
     (async () => {
+      setVerificandoAcesso(true);
+      let acesso;
+      try { acesso = await supaMeuAcesso(s.accessToken); }
+      catch (e) { console.error("Erro ao conferir o acesso:", e); acesso = { liberado: false, motivo: "erro" }; }
+      setVerificandoAcesso(false);
+      if (!acesso.liberado) {
+        if (acesso.motivo === "sem_login") { logout(); return; }
+        setMotivoBloqueio(acesso.motivo); setStage("bloqueado"); return;
+      }
       try {
         const [diags, perfis] = await Promise.all([
           supaSelect("av_diagnosticos", s.accessToken, s.userId),
@@ -4924,6 +4979,12 @@ export default function App() {
   if (stage === "login") return (
     <div className="app-wrap"><style>{baseStyles}</style><LoginScreen onAuthed={handleAuthed} /></div>
   );
+  if (stage === "bloqueado") return (
+    <div className="app-wrap"><style>{baseStyles}</style><AcessoPausadoScreen
+      email={session?.email} motivo={motivoBloqueio} verificando={verificandoAcesso}
+      onVerificar={() => handleAuthed(session)} onSair={logout}
+    /></div>
+  );
   if (stage === "perfil") return (
     <div className="app-wrap"><style>{baseStyles}</style><PerfilScreen session={session} onContinue={(p) => { setPerfil(p); setStage(precisaDiagnostico ? "diagnostico" : "app"); }} /></div>
   );
@@ -4938,7 +4999,7 @@ export default function App() {
         <aside className="sidebar">
           <div className="sidebar-logo-wrap">
             <div className="sidebar-mark"><Wallet size={16} /></div>
-            <div className="sidebar-logo">Gerador de Caixa</div>
+            <div className="sidebar-logo">Gerador de Vendas</div>
           </div>
           <nav className="sidebar-nav">
             {navItems.map((n) => (
